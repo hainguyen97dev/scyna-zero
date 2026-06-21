@@ -1,0 +1,18 @@
+# macOS
+.DS_Store
+
+# Go binaries and test artifacts
+*.exe
+*.test
+*.out
+/vendor/
+
+# Environment / secrets
+.env
+*.pem
+*.key
+
+# IDE
+.idea/
+.vscode/
+*.swp
