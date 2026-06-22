@@ -7,6 +7,9 @@ A working reference implementation for the architecture separation described in
 **engine** (communication + load balancing on NATS) depends on **utility libs** (`x/*`),
 never the other way around.
 
+> 📊 **Sơ đồ kiến trúc:** xem [`ARCHITECTURE.md`](./ARCHITECTURE.md) (hình SVG trong [`docs/diagrams/`](./docs/diagrams))
+> — dependency layers · request lifecycle · 4 messaging planes · server entrypoints.
+
 ---
 
 ## Architecture

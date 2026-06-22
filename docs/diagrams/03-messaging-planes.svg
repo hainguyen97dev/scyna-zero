@@ -1,0 +1,62 @@
+<svg viewBox="0 0 940 560" xmlns="http://www.w3.org/2000/svg" font-family="ui-sans-serif,system-ui,'Segoe UI',sans-serif" role="img" aria-labelledby="t d">
+  <title id="t">scyna four messaging planes</title>
+  <desc id="d">scyna separates communication into four planes: synchronous request/reply over the Transport, fire-and-forget cross-service Signals over the Bus, durable at-least-once Events over JetStream, and asynchronous in-process DomainBus events routed by Go type.</desc>
+  <rect x="0" y="0" width="940" height="560" fill="#ffffff"/>
+  <style>
+    .h{font-size:20px;font-weight:700;fill:#15171a;}
+    .s{font-size:12.5px;fill:#5b6168;}
+    .m{font-size:13px;fill:#15171a;}
+    .tag{font-size:11px;font-weight:700;letter-spacing:.5px;fill:#6b7280;}
+    .ttl{font-size:15px;font-weight:700;fill:#15171a;}
+    .card{rx:14;stroke-width:1.8;}
+    .p1{fill:#dbeafe;stroke:#60a5fa;}
+    .p2{fill:#fef3c7;stroke:#f5c451;}
+    .p3{fill:#fde7ef;stroke:#f472b6;}
+    .p4{fill:#dcfce7;stroke:#4ade80;}
+    .pill{font-size:10.5px;font-weight:700;fill:#fff;}
+  </style>
+  <text class="h" x="40" y="38">Four messaging planes — internal vs service-to-service</text>
+  <text class="s" x="40" y="60">Each plane has a distinct delivery guarantee and scope. Engine keeps request/reply separate from pub/sub.</text>
+
+  <rect class="card p1" x="40" y="84" width="425" height="200"/>
+  <rect x="56" y="100" width="150" height="22" rx="11" fill="#2563eb"/><text class="pill" x="131" y="115" text-anchor="middle">SYNC · S2S</text>
+  <text class="ttl" x="56" y="146">1 · Request / Reply — Transport</text>
+  <text class="m" x="56" y="172">engine.Request / Context.Call → NATS</text>
+  <text class="m" x="56" y="194">subject API.x.y, queue group "API"</text>
+  <text class="s" x="56" y="218">• load-balanced to one instance</text>
+  <text class="s" x="56" y="238">• deadline propagated over wire (dl)</text>
+  <text class="s" x="56" y="258">• child trace via parent ID (pid)</text>
+  <text class="s" x="56" y="276">guarantee: at-most-once, caller waits</text>
+
+  <rect class="card p2" x="478" y="84" width="422" height="200"/>
+  <rect x="494" y="100" width="180" height="22" rx="11" fill="#d97706"/><text class="pill" x="584" y="115" text-anchor="middle">FIRE-AND-FORGET · S2S</text>
+  <text class="ttl" x="494" y="146">2 · Signal — Bus (core NATS)</text>
+  <text class="m" x="494" y="172">Signaler.Emit / On — control-plane msgs</text>
+  <text class="m" x="494" y="194">settings updated · session invalidated</text>
+  <text class="s" x="494" y="218">• ScopeInstance → one pod (queue group)</text>
+  <text class="s" x="494" y="238">• ScopeAll → broadcast to every pod</text>
+  <text class="s" x="494" y="258">• no inbox/outbox, no reply</text>
+  <text class="s" x="494" y="276">guarantee: best-effort, not persisted</text>
+
+  <rect class="card p3" x="40" y="300" width="425" height="218"/>
+  <rect x="56" y="316" width="190" height="22" rx="11" fill="#db2777"/><text class="pill" x="151" y="331" text-anchor="middle">DURABLE · ASYNC · S2S</text>
+  <text class="ttl" x="56" y="362">3 · Event — JetStream (DurableBus)</text>
+  <text class="m" x="56" y="388">Publish → stream events.&gt;</text>
+  <text class="m" x="56" y="410">SubscribeDurable(subject, durable, h)</text>
+  <text class="s" x="56" y="434">• persisted + redelivered until ack</text>
+  <text class="s" x="56" y="454">• handler returns nil=ack / err=nak</text>
+  <text class="s" x="56" y="474">• basis for outbox / idempotent inbox</text>
+  <text class="s" x="56" y="494">guarantee: at-least-once (dedup by id)</text>
+  <text class="s" x="56" y="512">vs plain Bus = no such guarantee</text>
+
+  <rect class="card p4" x="478" y="300" width="422" height="218"/>
+  <rect x="494" y="316" width="200" height="22" rx="11" fill="#16a34a"/><text class="pill" x="594" y="331" text-anchor="middle">IN-PROCESS · ASYNC</text>
+  <text class="ttl" x="494" y="362">4 · DomainBus — in-process</text>
+  <text class="m" x="494" y="388">c.Raise(OrderPlaced{}) → queue</text>
+  <text class="m" x="494" y="410">RegisterDomainHandler[E] — by Go type</text>
+  <text class="s" x="494" y="434">• single worker, queue size 1024</text>
+  <text class="s" x="494" y="454">• each dispatch = child trace of emitter</text>
+  <text class="s" x="494" y="474">• same process only — no network</text>
+  <text class="s" x="494" y="494">guarantee: best-effort, drops if full</text>
+  <text class="s" x="494" y="512">use: local cache update, audit log</text>
+</svg>
