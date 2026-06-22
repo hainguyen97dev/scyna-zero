@@ -10,14 +10,15 @@ import (
 // a scoped logger, and arbitrary per-request values set by middleware (e.g. Subject after Auth).
 // Call wraps downstream requests as child spans to propagate the trace relationship.
 type Context struct {
-	std     context.Context
-	eng     *Engine
-	TraceID uint64
-	Path    string
-	Token   string
-	Headers map[string]string
-	Log     *Logger
-	values  map[any]any
+	std      context.Context
+	eng      *Engine
+	TraceID  uint64
+	ParentID uint64 // span parent for distributed traces (0 if root)
+	Path     string
+	Token    string
+	Headers  map[string]string
+	Log      *Logger
+	values   map[any]any
 }
 
 // Context returns the standard context.Context for passing to DB/HTTP/gRPC clients.
@@ -29,7 +30,7 @@ func (c *Context) Context() context.Context {
 }
 
 func (c *Context) Deadline() (time.Time, bool) { return c.Context().Deadline() }
-func (c *Context) Done() <-chan struct{}        { return c.Context().Done() }
+func (c *Context) Done() <-chan struct{}       { return c.Context().Done() }
 
 // Header reads a metadata header propagated over the wire.
 func (c *Context) Header(key string) string { return c.Headers[key] }

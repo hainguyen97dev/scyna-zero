@@ -46,7 +46,7 @@ func (e *Engine) Endpoint(path string, h EndpointHandler, mw ...Middleware) (fun
 		if env.Deadline > 0 {
 			dl := time.Unix(0, env.Deadline)
 			if !time.Now().Before(dl) {
-				return e.encodeResponse(nil, ErrTimeout), nil
+				return e.encodeResponse(env.TraceID, nil, ErrTimeout), nil
 			}
 			var cancel context.CancelFunc
 			std, cancel = context.WithDeadline(std, dl)
@@ -54,9 +54,10 @@ func (e *Engine) Endpoint(path string, h EndpointHandler, mw ...Middleware) (fun
 		}
 		c := e.newContext(std, env)
 		c.Path = path
+		c.ParentID = env.ParentID // propagate trace parent across services
 		body, herr := handler(c, env.Body)
 		// Always return nil transport error: result/error lives inside wireResponse.
-		return e.encodeResponse(body, herr), nil
+		return e.encodeResponse(c.TraceID, body, herr), nil
 	}
 	return e.transport.QueueSubscribe(SubscribeSubject(path), "API", raw)
 }

@@ -3,6 +3,7 @@ package engine
 import (
 	"encoding/json"
 	"strconv"
+	"strings"
 	"sync"
 )
 
@@ -110,7 +111,7 @@ func (s *Settings) invalidate(key string) {
 // Returns an unsubscribe function.
 func (s *Settings) BindSignals(sig *Signaler, updatedSubject, removedSubject string) (func(), error) {
 	unsubU, err := sig.On(updatedSubject, ScopeAll, func(data []byte) {
-		k, v, found := cut(string(data), '=')
+		k, v, found := strings.Cut(string(data), "=")
 		if found {
 			s.set(k, v)
 		}
@@ -126,14 +127,4 @@ func (s *Settings) BindSignals(sig *Signaler, updatedSubject, removedSubject str
 		return nil, err
 	}
 	return func() { unsubU(); unsubR() }, nil
-}
-
-// cut splits "k=v" at the first occurrence of sep (avoids importing strings.Cut for clarity).
-func cut(s string, sep byte) (before, after string, found bool) {
-	for i := 0; i < len(s); i++ {
-		if s[i] == sep {
-			return s[:i], s[i+1:], true
-		}
-	}
-	return s, "", false
 }

@@ -81,7 +81,17 @@ func NewAsyncSink(dst LogSink, workers, buffer int) *AsyncSink {
 		go func() {
 			defer a.wg.Done()
 			for r := range a.in {
-				a.dst.Log(r)
+				// Recover from sink panics so one bad record doesn't kill
+				// the worker and silently drop every subsequent log.
+				// Regression for IMPROVEMENTS #9.
+				func() {
+					defer func() {
+						if rec := recover(); rec != nil {
+							log.Printf("AsyncSink worker panic: %v record=%+v", rec, r)
+						}
+					}()
+					a.dst.Log(r)
+				}()
 			}
 		}()
 	}

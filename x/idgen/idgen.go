@@ -48,13 +48,18 @@ func (g *Generator) Reset(prefix uint32, start, end uint64) {
 	g.max = end
 }
 
-// Next returns the next ID. When the range is exhausted (seq>=max) it currently wraps back to 0
-// for local generators; production code should call Reset to obtain a new range before exhaustion (see scyna-go).
+// Next returns the next ID.
+//
+// When the range is exhausted (seq >= max) the generator panics instead of
+// silently wrapping back to 0. Silent wrap-around caused data corruption
+// (duplicate IDs) in production. Loud failure forces the operator to call
+// Reset to allocate a new range before continuing.
+// Regression for IMPROVEMENTS #12.
 func (g *Generator) Next() uint64 {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.seq >= g.max {
-		g.seq = 0
+		panic("idgen: seq exhausted; call Reset to allocate new range before generating more IDs")
 	}
 	g.seq++
 	return (g.prefix << seqBits) | g.seq

@@ -119,3 +119,87 @@ func TestJetStreamRedeliveryThroughInbox(t *testing.T) {
 		t.Fatalf("muốn xử lý thành công đúng 1 lần, có %d", got)
 	}
 }
+
+// TestJetStreamSubscribeRedeliversOnPanic — a handler panic must not ack the
+// message; instead the broker should redeliver so another consumer (or a
+// restarted instance) can try again. Regression for IMPROVEMENTS #5.
+//
+// We assert redelivery by counting how many times the handler runs in a
+// fixed time window. Pre-fix the handler ran once (panicked) and the message
+// was ack'd = data lost. Post-fix it panics, gets NAK'd, and runs again.
+func TestJetStreamSubscribeRedeliversOnPanic(t *testing.T) {
+	s := runJSServer(t)
+	defer s.Shutdown()
+	tr := dial(t, s)
+	defer tr.Close()
+	js := newJS(t, tr)
+	defer js.Close()
+
+	var attempts int64
+	done := make(chan struct{}, 8)
+
+	// Use a dedicated subject so the test doesn't share the consumer pool.
+	_, err := js.Subscribe("events.panic", "panic-worker", func(d []byte) {
+		n := atomic.AddInt64(&attempts, 1)
+		// Panic every time we see the marker byte, so the message is
+		// continuously NAK'd and redelivered.
+		if n == 1 {
+			// First attempt: panic to trigger the new Nak-on-panic path.
+			done <- struct{}{} // signal that we did run once
+			panic("handler boom")
+		}
+		// Subsequent attempts: succeed after a short delay so the test
+		// can finish in bounded time.
+		select {
+		case done <- struct{}{}:
+		default:
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := js.Publish("events.panic", []byte("payload")); err != nil {
+		t.Fatal(err)
+	}
+
+	// Wait for at least 2 handler invocations: first panic + at least one redelivery.
+	deadline := time.After(5 * time.Second)
+	for atomic.LoadInt64(&attempts) < 2 {
+		select {
+		case <-done:
+		case <-deadline:
+			t.Fatalf("expected redelivery after panic, attempts=%d", atomic.LoadInt64(&attempts))
+		}
+	}
+}
+
+// TestJetStreamSubscribeAcksOnSuccess — sanity: normal handlers still get
+// their message acked (no behavioral regression for the happy path).
+func TestJetStreamSubscribeAcksOnSuccess(t *testing.T) {
+	s := runJSServer(t)
+	defer s.Shutdown()
+	tr := dial(t, s)
+	defer tr.Close()
+	js := newJS(t, tr)
+	defer js.Close()
+
+	got := make(chan string, 4)
+	if _, err := js.Subscribe("events.ok", "ok-worker", func(d []byte) {
+		got <- string(d)
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := js.Publish("events.ok", []byte("hello")); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case v := <-got:
+		if v != "hello" {
+			t.Fatalf("want hello, got %q", v)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("handler never invoked")
+	}
+}

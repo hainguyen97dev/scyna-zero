@@ -123,3 +123,56 @@ func jwksJSON(kid string, pub *rsa.PublicKey) string {
 	b, _ := json.Marshal(doc)
 	return string(b)
 }
+
+// TestRejectFutureNbf — tokens with "nbf" set in the future must be rejected.
+// Regression for IMPROVEMENTS #3.
+func TestRejectFutureNbf(t *testing.T) {
+	secret := []byte("shared-secret")
+	claims := baseClaims()
+	claims["nbf"] = float64(time.Now().Add(time.Hour).Unix()) // 1h in the future
+	tok, err := crypto.SignJWT(secret, claims)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := auth.NewVerifier(cfg(), auth.StaticKeys{HS: secret})
+	if _, err := v.Verify(tok); err != auth.ErrTokenNotYetValid {
+		t.Fatalf("want ErrTokenNotYetValid, got %v", err)
+	}
+}
+
+// TestAcceptPastNbf — tokens whose nbf has already passed must be accepted.
+func TestAcceptPastNbf(t *testing.T) {
+	secret := []byte("shared-secret")
+	claims := baseClaims()
+	claims["nbf"] = float64(time.Now().Add(-time.Hour).Unix()) // 1h ago
+	tok, _ := crypto.SignJWT(secret, claims)
+	v := auth.NewVerifier(cfg(), auth.StaticKeys{HS: secret})
+	if _, err := v.Verify(tok); err != nil {
+		t.Fatalf("past nbf should be accepted, got %v", err)
+	}
+}
+
+// TestRejectMissingSub — tokens without a non-empty "sub" claim are rejected.
+// Regression for IMPROVEMENTS #3.
+func TestRejectMissingSub(t *testing.T) {
+	secret := []byte("shared-secret")
+	claims := baseClaims()
+	delete(claims, "sub")
+	tok, _ := crypto.SignJWT(secret, claims)
+	v := auth.NewVerifier(cfg(), auth.StaticKeys{HS: secret})
+	if _, err := v.Verify(tok); err != auth.ErrMissingSubject {
+		t.Fatalf("want ErrMissingSubject, got %v", err)
+	}
+}
+
+// TestRejectEmptySub — an explicitly empty sub is rejected just like a missing one.
+func TestRejectEmptySub(t *testing.T) {
+	secret := []byte("shared-secret")
+	claims := baseClaims()
+	claims["sub"] = ""
+	tok, _ := crypto.SignJWT(secret, claims)
+	v := auth.NewVerifier(cfg(), auth.StaticKeys{HS: secret})
+	if _, err := v.Verify(tok); err != auth.ErrMissingSubject {
+		t.Fatalf("want ErrMissingSubject, got %v", err)
+	}
+}

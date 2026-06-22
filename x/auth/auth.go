@@ -11,10 +11,12 @@ import (
 )
 
 var (
-	ErrUnsupportedAlg  = errors.New("scyna/auth: unsupported alg")
-	ErrKeyNotFound     = errors.New("scyna/auth: signing key not found")
-	ErrUntrustedIssuer = errors.New("scyna/auth: untrusted issuer")
-	ErrInvalidAudience = errors.New("scyna/auth: invalid audience")
+	ErrUnsupportedAlg   = errors.New("scyna/auth: unsupported alg")
+	ErrKeyNotFound      = errors.New("scyna/auth: signing key not found")
+	ErrUntrustedIssuer  = errors.New("scyna/auth: untrusted issuer")
+	ErrInvalidAudience  = errors.New("scyna/auth: invalid audience")
+	ErrTokenNotYetValid = errors.New("scyna/auth: token not yet valid")
+	ErrMissingSubject   = errors.New("scyna/auth: missing sub claim")
 )
 
 // Subject is the identity extracted from a verified access token.
@@ -86,6 +88,16 @@ func (v *Verifier) Verify(token string) (Subject, error) {
 		return Subject{}, ErrUnsupportedAlg
 	}
 	if err != nil {
+		// Translate crypto-layer time errors into stable auth.Err* values so
+		// callers don't have to depend on the crypto package.
+		switch {
+		case errors.Is(err, crypto.ErrTokenNotYetValid):
+			return Subject{}, ErrTokenNotYetValid
+		case errors.Is(err, crypto.ErrTokenExpired):
+			return Subject{}, ErrTokenExpired
+		case errors.Is(err, crypto.ErrTokenTooOld):
+			return Subject{}, ErrTokenExpired
+		}
 		return Subject{}, err
 	}
 
@@ -98,13 +110,23 @@ func (v *Verifier) Verify(token string) (Subject, error) {
 		return Subject{}, ErrInvalidAudience
 	}
 
+	// Require a non-empty subject. An empty sub defeats authorization and audit.
+	sub := stringClaim(claims, "sub")
+	if sub == "" {
+		return Subject{}, ErrMissingSubject
+	}
+
 	return Subject{
-		ID:     stringClaim(claims, "sub"),
+		ID:     sub,
 		Scopes: scopesFrom(claims[v.cfg.ScopeClaim]),
 		Roles:  stringsFrom(claims[v.cfg.RolesClaim]),
 		Claims: claims,
 	}, nil
 }
+
+// ErrTokenExpired is returned when the access token is past its expiry (exp)
+// or older than the maximum acceptable age (iat).
+var ErrTokenExpired = errors.New("scyna/auth: token expired")
 
 func contains(xs []string, x string) bool {
 	for _, e := range xs {

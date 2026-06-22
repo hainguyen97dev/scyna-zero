@@ -41,6 +41,11 @@ func Recover() Middleware {
 
 // Timeout runs the handler with deadline d; returns ErrTimeout if exceeded.
 // The deadline is injected into Context so downstream DB/HTTP calls respect it.
+// Goroutine safety: when ctx fires first, the handler may still be running.
+// The worker goroutine uses a non-blocking send (select against ctx.Done) so it
+// exits as soon as the handler returns OR the ctx is cancelled — whichever
+// happens first. A panic in the handler is recovered so the worker always
+// terminates and does not crash the process.
 func Timeout(d time.Duration) Middleware {
 	return func(next EndpointHandler) EndpointHandler {
 		return func(c *Context, req []byte) ([]byte, error) {
@@ -57,8 +62,20 @@ func Timeout(d time.Duration) Middleware {
 			}
 			ch := make(chan result, 1)
 			go func() {
+				defer func() {
+					if rec := recover(); rec != nil {
+						// Handler panic — log it with trace context so the
+						// operator can find the failing request, then drop
+						// the result (ctx is usually already done anyway).
+						c.Log.Error(fmt.Sprintf("handler panic: %v path=%s trace=%d", rec, c.Path, c.TraceID))
+					}
+				}()
 				b, e := next(c, req)
-				ch <- result{b, e}
+				select {
+				case ch <- result{b, e}:
+				case <-ctx.Done():
+					// ctx already fired — caller gave up; drop result.
+				}
 			}()
 			select {
 			case r := <-ch:
@@ -154,6 +171,7 @@ func Tracing(sink TraceSink, source string) Middleware {
 			}
 			sink.Record(Span{
 				ID:       c.TraceID,
+				ParentID: c.ParentID, // 0 if this span is a trace root
 				Type:     TraceEndpoint,
 				Path:     c.Path,
 				Source:   source,

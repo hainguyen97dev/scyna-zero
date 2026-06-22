@@ -113,14 +113,22 @@ func (e *Engine) newContext(std context.Context, env wireRequest) *Context {
 // encodeResponse frames a result into a wireResponse. On error, only the safe
 // Code+Message are sent to the caller; the internal cause is logged server-side only
 // to prevent information leakage (security review #5).
-func (e *Engine) encodeResponse(body []byte, herr error) []byte {
+//
+// The optional traceID is included in the server-side error log so the entry
+// can be correlated with the span/log trail (regression for IMPROVEMENTS #23).
+// Pass 0 when the call has no trace context (defensive default).
+func (e *Engine) encodeResponse(traceID uint64, body []byte, herr error) []byte {
 	var wr wireResponse
 	if herr == nil {
 		wr.Body = body
 	} else {
 		wr.Code = safeCode(herr)
 		wr.Message = safeMessage(herr)
-		e.logSink.Log(LogRecord{Level: LevelError, Message: "endpoint error: " + herr.Error()})
+		e.logSink.Log(LogRecord{
+			Level:   LevelError,
+			Message: "endpoint error: " + herr.Error(),
+			TraceID: traceID,
+		})
 	}
 	out, err := json.Marshal(&wr)
 	if err != nil {

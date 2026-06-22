@@ -66,10 +66,19 @@ func (j *JetStream) Publish(subject string, data []byte) error {
 	return err
 }
 
-// Subscribe (Bus): durable queue consumer, AUTO-ACKs after the handler (EventHandler
-// does not return an error so nak is not possible — use SubscribeDurable for redelivery).
+// Subscribe (Bus): durable queue consumer with panic-safety. If the handler
+// panics we NAK the message so the broker can redeliver it (matching the
+// "durable bus = safe" expectation). EventHandler has no error return so the
+// only failure signal is a panic — recovered here to keep the subscriber alive.
+// Regression for IMPROVEMENTS #5.
 func (j *JetStream) Subscribe(subject, queue string, h engine.EventHandler) (func(), error) {
 	cb := func(m *nats.Msg) {
+		defer func() {
+			if r := recover(); r != nil {
+				// Handler panicked — do NOT ack, request redelivery.
+				_ = m.Nak()
+			}
+		}()
 		h(m.Data)
 		_ = m.Ack()
 	}

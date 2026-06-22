@@ -29,11 +29,16 @@ func (g *Group) Do(key string, fn func() (any, error)) (any, error) {
 	g.m[key] = c
 	g.mu.Unlock()
 
-	c.val, c.err = fn()
-	c.wg.Done()
+	// Cleanup must run even if fn() panics, otherwise the entry is stuck in
+	// the map forever and any subsequent call with the same key blocks on
+	// c.wg.Wait() indefinitely. Regression for IMPROVEMENTS #16.
+	defer func() {
+		c.wg.Done()
+		g.mu.Lock()
+		delete(g.m, key)
+		g.mu.Unlock()
+	}()
 
-	g.mu.Lock()
-	delete(g.m, key)
-	g.mu.Unlock()
+	c.val, c.err = fn()
 	return c.val, c.err
 }
