@@ -1,6 +1,10 @@
 package engine
 
-import "context"
+import (
+	"context"
+
+	"github.com/scyna/impl/core"
+)
 
 // The typed layer wraps Endpoint/Call with codec marshalling so handlers work with
 // typed structs instead of raw []byte. Generic functions must live at the package level
@@ -12,7 +16,7 @@ func RegisterEndpoint[Req any, Resp any](e *Engine, path string, fn func(*Contex
 		var req Req
 		if len(body) > 0 {
 			if err := e.codec.Unmarshal(body, &req); err != nil {
-				return nil, ErrBadRequest.WithCause(err)
+				return nil, core.ErrBadRequest.WithCause(err)
 			}
 		}
 		resp, err := fn(c, req)
@@ -21,7 +25,7 @@ func RegisterEndpoint[Req any, Resp any](e *Engine, path string, fn func(*Contex
 		}
 		out, merr := e.codec.Marshal(resp)
 		if merr != nil {
-			return nil, ErrServer.WithCause(merr)
+			return nil, core.ErrServer.WithCause(merr)
 		}
 		return out, nil
 	}
@@ -46,7 +50,7 @@ func invokeTyped[Req any, Resp any](e *Engine, call func([]byte) ([]byte, error)
 	var resp Resp
 	body, err := e.codec.Marshal(req)
 	if err != nil {
-		return resp, ErrBadRequest.WithCause(err)
+		return resp, core.ErrBadRequest.WithCause(err)
 	}
 	out, err := call(body)
 	if err != nil {
@@ -54,7 +58,7 @@ func invokeTyped[Req any, Resp any](e *Engine, call func([]byte) ([]byte, error)
 	}
 	if len(out) > 0 {
 		if err := e.codec.Unmarshal(out, &resp); err != nil {
-			return resp, ErrServer.WithCause(err)
+			return resp, core.ErrServer.WithCause(err)
 		}
 	}
 	return resp, nil

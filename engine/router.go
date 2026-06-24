@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/scyna/impl/core"
 )
 
 // paramRe matches path parameters like :id for conversion to NATS wildcards on subscribe.
@@ -34,10 +36,10 @@ func (e *Engine) Endpoint(path string, h EndpointHandler, mw ...Middleware) (fun
 	handler := chain(h, all...)
 
 	raw := func(req []byte) ([]byte, error) {
-		var env wireRequest
+		var env core.Request
 		if err := json.Unmarshal(req, &env); err != nil {
 			// Unframed payload — treat as bare Body with a fresh trace root.
-			env = wireRequest{Body: req}
+			env = core.Request{Body: req}
 		}
 		// Reconstruct a deadline-bounded context from the propagated value.
 		// If the deadline has already passed on arrival, skip processing and
@@ -46,7 +48,7 @@ func (e *Engine) Endpoint(path string, h EndpointHandler, mw ...Middleware) (fun
 		if env.Deadline > 0 {
 			dl := time.Unix(0, env.Deadline)
 			if !time.Now().Before(dl) {
-				return e.encodeResponse(env.TraceID, nil, ErrTimeout), nil
+				return e.encodeResponse(env.TraceID, nil, core.ErrTimeout), nil
 			}
 			var cancel context.CancelFunc
 			std, cancel = context.WithDeadline(std, dl)
@@ -81,7 +83,7 @@ func (e *Engine) callWithParent(ctx context.Context, parent uint64, path string,
 		defer cancel()
 	}
 
-	env := wireRequest{
+	env := core.Request{
 		TraceID:  e.nextID(),
 		ParentID: parent,
 		Body:     body,
@@ -92,7 +94,7 @@ func (e *Engine) callWithParent(ctx context.Context, parent uint64, path string,
 
 	data, err := json.Marshal(&env)
 	if err != nil {
-		return nil, ErrBadRequest.WithCause(err)
+		return nil, core.ErrBadRequest.WithCause(err)
 	}
 	respData, err := e.transport.RequestWithContext(ctx, PublishSubject(path), data)
 	if err != nil {

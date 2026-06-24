@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/scyna/impl/core"
 	"github.com/scyna/impl/lib/auth"
 	"github.com/scyna/impl/lib/resilience"
 )
@@ -24,14 +25,14 @@ func chain(h EndpointHandler, mw ...Middleware) EndpointHandler {
 	return h
 }
 
-// Recover catches panics in the handler and converts them to ErrServer
+// Recover catches panics in the handler and converts them to core.ErrServer
 // (with an internal cause for server-side logging).
 func Recover() Middleware {
 	return func(next EndpointHandler) EndpointHandler {
 		return func(c *Context, req []byte) (resp []byte, err error) {
 			defer func() {
 				if r := recover(); r != nil {
-					err = ErrServer.WithCause(fmt.Errorf("panic: %v", r))
+					err = core.ErrServer.WithCause(fmt.Errorf("panic: %v", r))
 				}
 			}()
 			return next(c, req)
@@ -39,7 +40,7 @@ func Recover() Middleware {
 	}
 }
 
-// Timeout runs the handler with deadline d; returns ErrTimeout if exceeded.
+// Timeout runs the handler with deadline d; returns core.ErrTimeout if exceeded.
 // The deadline is injected into Context so downstream DB/HTTP calls respect it.
 // Goroutine safety: when ctx fires first, the handler may still be running.
 // The worker goroutine uses a non-blocking send (select against ctx.Done) so it
@@ -81,7 +82,7 @@ func Timeout(d time.Duration) Middleware {
 			case r := <-ch:
 				return r.body, r.err
 			case <-ctx.Done():
-				return nil, ErrTimeout.WithCause(ctx.Err())
+				return nil, core.ErrTimeout.WithCause(ctx.Err())
 			}
 		}
 	}
@@ -92,7 +93,7 @@ func RateLimit(l *resilience.Limiter) Middleware {
 	return func(next EndpointHandler) EndpointHandler {
 		return func(c *Context, req []byte) ([]byte, error) {
 			if l != nil && !l.Allow() {
-				return nil, ErrRateLimited
+				return nil, core.ErrRateLimited
 			}
 			return next(c, req)
 		}
@@ -109,7 +110,7 @@ func Shedding(s resilience.Shedder) Middleware {
 			}
 			p, err := s.Allow()
 			if err != nil {
-				return nil, ErrOverloaded
+				return nil, core.ErrOverloaded
 			}
 			resp, herr := next(c, req)
 			if herr != nil {
@@ -187,7 +188,7 @@ func Tracing(sink TraceSink, source string) Middleware {
 type subjectKey struct{}
 
 // Auth verifies the access token, checks required scopes, and stores the verified Subject
-// in Context. Returns ErrUnauthorized/ErrForbidden without leaking verification details.
+// in Context. Returns core.ErrUnauthorized/core.ErrForbidden without leaking verification details.
 func Auth(v *auth.Verifier, scopes ...string) Middleware {
 	return func(next EndpointHandler) EndpointHandler {
 		return func(c *Context, req []byte) ([]byte, error) {
@@ -196,11 +197,11 @@ func Auth(v *auth.Verifier, scopes ...string) Middleware {
 			}
 			subj, err := v.Verify(c.Token)
 			if err != nil {
-				return nil, ErrUnauthorized.WithCause(err)
+				return nil, core.ErrUnauthorized.WithCause(err)
 			}
 			for _, s := range scopes {
 				if !subj.HasScope(s) {
-					return nil, ErrForbidden
+					return nil, core.ErrForbidden
 				}
 			}
 			c.Set(subjectKey{}, subj)

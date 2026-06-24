@@ -5,18 +5,17 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/scyna/impl/core"
 	"github.com/scyna/impl/lib/idgen"
 	"github.com/scyna/impl/lib/resilience"
 )
 
 // Engine wraps Transport (request/reply) and Bus (pub/sub), providing the endpoint layer:
 // path-to-subject routing, middleware chaining, codec, tracing, and logging.
-// This mirrors scyna-go's engine but on a cleanly layered architecture —
-// engine depends only on x/*; never on a concrete transport.
 type Engine struct {
-	transport      Transport
-	bus            Bus
-	codec          Codec
+	transport      core.Transport
+	bus            core.Bus
+	codec          core.Codec
 	ids            *idgen.Generator
 	trace          TraceSink
 	logSink        LogSink
@@ -31,7 +30,7 @@ type Option func(*Engine)
 
 // New creates an Engine. Defaults: JSON codec, idgen prefix 0, no-op trace, stdout log.
 // If Transport also implements Bus (as transport/nats does), it is used as the bus automatically.
-func New(t Transport, opts ...Option) *Engine {
+func New(t core.Transport, opts ...Option) *Engine {
 	e := &Engine{
 		transport:      t,
 		codec:          JSON,
@@ -41,7 +40,7 @@ func New(t Transport, opts ...Option) *Engine {
 		source:         "scyna",
 		requestTimeout: 10 * time.Second,
 	}
-	if b, ok := t.(Bus); ok {
+	if b, ok := t.(core.Bus); ok {
 		e.bus = b
 	}
 	e.domain = newDomainBus(e)
@@ -52,10 +51,10 @@ func New(t Transport, opts ...Option) *Engine {
 }
 
 // WithBus sets the pub/sub bus when Transport does not implement Bus.
-func WithBus(b Bus) Option { return func(e *Engine) { e.bus = b } }
+func WithBus(b core.Bus) Option { return func(e *Engine) { e.bus = b } }
 
 // WithCodec swaps the business payload codec (default JSON; plug in proto later).
-func WithCodec(c Codec) Option { return func(e *Engine) { e.codec = c } }
+func WithCodec(c core.Codec) Option { return func(e *Engine) { e.codec = c } }
 
 // WithIDGen sets the trace-ID generator (e.g. a shard assigned by a control plane).
 func WithIDGen(g *idgen.Generator) Option { return func(e *Engine) { e.ids = g } }
@@ -84,7 +83,7 @@ func Use(mw ...Middleware) Option {
 }
 
 // Bus returns the pub/sub bus in use (may be nil if not configured).
-func (e *Engine) Bus() Bus { return e.bus }
+func (e *Engine) Bus() core.Bus { return e.bus }
 
 // TraceSink/LogSink expose the sinks for building convenience middleware wrappers.
 func (e *Engine) TraceSink() TraceSink { return e.trace }
@@ -92,7 +91,7 @@ func (e *Engine) LogSink() LogSink     { return e.logSink }
 
 func (e *Engine) nextID() uint64 { return e.ids.Next() }
 
-func (e *Engine) newContext(std context.Context, env wireRequest) *Context {
+func (e *Engine) newContext(std context.Context, env core.Request) *Context {
 	if std == nil {
 		std = context.Background()
 	}
@@ -110,15 +109,10 @@ func (e *Engine) newContext(std context.Context, env wireRequest) *Context {
 	}
 }
 
-// encodeResponse frames a result into a wireResponse. On error, only the safe
-// Code+Message are sent to the caller; the internal cause is logged server-side only
-// to prevent information leakage (security review #5).
-//
-// The optional traceID is included in the server-side error log so the entry
-// can be correlated with the span/log trail (regression for IMPROVEMENTS #23).
-// Pass 0 when the call has no trace context (defensive default).
+// encodeResponse frames a result into a core.Response. On error, only the safe
+// Code+Message are sent to the caller; the internal cause is logged server-side only.
 func (e *Engine) encodeResponse(traceID uint64, body []byte, herr error) []byte {
-	var wr wireResponse
+	var wr core.Response
 	if herr == nil {
 		wr.Body = body
 	} else {
@@ -132,22 +126,35 @@ func (e *Engine) encodeResponse(traceID uint64, body []byte, herr error) []byte 
 	}
 	out, err := json.Marshal(&wr)
 	if err != nil {
-		// Fallback: should never happen with a plain JSON struct.
 		return []byte(`{"c":"ServerError","m":"internal server error"}`)
 	}
 	return out
 }
 
-// decodeResponse unframes a wireResponse; a non-empty Code means an error (code preserved across wire).
+// decodeResponse unframes a core.Response; a non-empty Code means an error.
 func decodeResponse(data []byte) ([]byte, error) {
-	var wr wireResponse
+	var wr core.Response
 	if err := json.Unmarshal(data, &wr); err != nil {
-		return nil, ErrServer.WithCause(err)
+		return nil, core.ErrServer.WithCause(err)
 	}
 	if wr.Code != "" {
-		return nil, NewError(wr.Code, wr.Message)
+		return nil, core.NewError(wr.Code, wr.Message)
 	}
 	return wr.Body, nil
+}
+
+func safeCode(err error) string {
+	if c, ok := err.(core.Coder); ok {
+		return c.Code()
+	}
+	return core.ErrServer.Code()
+}
+
+func safeMessage(err error) string {
+	if m, ok := err.(core.Messager); ok {
+		return m.Message()
+	}
+	return core.ErrServer.Message()
 }
 
 // ServeOptions holds server-side resilience configuration.
@@ -157,10 +164,10 @@ type ServeOptions struct {
 }
 
 // Serve registers a load-balanced endpoint, wrapping the handler with limiter and breaker.
-func (e *Engine) Serve(subject, group string, fn Handler, opt ServeOptions) (func(), error) {
+func (e *Engine) Serve(subject, group string, fn core.Handler, opt ServeOptions) (func(), error) {
 	wrapped := func(req []byte) ([]byte, error) {
 		if opt.Limiter != nil && !opt.Limiter.Allow() {
-			return nil, ErrRateLimited
+			return nil, core.ErrRateLimited
 		}
 		if opt.Breaker == nil {
 			return fn(req)

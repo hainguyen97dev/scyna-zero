@@ -1,6 +1,10 @@
 package engine
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/scyna/impl/core"
+)
 
 // Signal is lightweight pub/sub on Bus for control-plane notifications
 // (settings updated, session invalidated, trace created, …). Unlike domain Events,
@@ -25,7 +29,7 @@ const (
 
 // Signaler scopes Emit/On to a named module.
 type Signaler struct {
-	bus    Bus
+	bus    core.Bus
 	module string
 }
 
@@ -54,5 +58,5 @@ func (s *Signaler) On(subject string, scope Scope, h func(data []byte)) (func(),
 	if scope == ScopeInstance {
 		queue = s.module // queue group per module → only one instance receives
 	}
-	return s.bus.Subscribe(subject, queue, EventHandler(h))
+	return s.bus.Subscribe(subject, queue, core.EventHandler(h))
 }

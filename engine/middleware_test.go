@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/scyna/impl/core"
 )
 
 // memTransportForTest is a minimal in-memory Transport used by internal
@@ -19,18 +21,18 @@ type memTransportForTest struct {
 	mu sync.Mutex
 }
 
-func (m *memTransportForTest) QueueSubscribe(subject, group string, h Handler) (func(), error) {
+func (m *memTransportForTest) QueueSubscribe(subject, group string, h core.Handler) (func(), error) {
 	return func() {}, nil
 }
 func (m *memTransportForTest) Request(subject string, data []byte) ([]byte, error) {
-	return nil, ErrNoResponder
+	return nil, core.ErrNoResponder
 }
 func (m *memTransportForTest) RequestWithContext(_ context.Context, subject string, data []byte) ([]byte, error) {
-	return nil, ErrNoResponder
+	return nil, core.ErrNoResponder
 }
 func (m *memTransportForTest) Close() error                              { return nil }
 func (m *memTransportForTest) Publish(subject string, data []byte) error { return nil }
-func (m *memTransportForTest) Subscribe(subject, group string, h EventHandler) (func(), error) {
+func (m *memTransportForTest) Subscribe(subject, group string, h core.EventHandler) (func(), error) {
 	return func() {}, nil
 }
 
@@ -53,7 +55,7 @@ func waitForGoroutines(before int, timeout time.Duration) int {
 // Regression for IMPROVEMENTS #1.
 func TestTimeoutMiddlewareNoGoroutineLeak(t *testing.T) {
 	eng := New(&memTransportForTest{})
-	ctx := eng.newContext(context.Background(), wireRequest{TraceID: 1})
+	ctx := eng.newContext(context.Background(), core.Request{TraceID: 1})
 	ctx.Path = "/slow"
 
 	// Baseline taken after engine setup so transient goroutines are accounted for.
@@ -119,7 +121,7 @@ func (s *collectingLogSink) snapshot() []LogRecord {
 func TestTimeoutMiddlewareRecoversPanic(t *testing.T) {
 	ls := &collectingLogSink{}
 	eng := New(&memTransportForTest{}, WithLogSink(ls))
-	ctx := eng.newContext(context.Background(), wireRequest{TraceID: 42})
+	ctx := eng.newContext(context.Background(), core.Request{TraceID: 42})
 	ctx.Path = "/boom"
 
 	runtime.GC()
@@ -188,7 +190,7 @@ func TestTimeoutMiddlewareRecoversPanic(t *testing.T) {
 // handler finishes inside the deadline, the result is returned (not ErrTimeout).
 func TestTimeoutMiddlewarePassesThroughFastHandler(t *testing.T) {
 	eng := New(&memTransportForTest{})
-	ctx := eng.newContext(context.Background(), wireRequest{TraceID: 3})
+	ctx := eng.newContext(context.Background(), core.Request{TraceID: 3})
 	ctx.Path = "/ok"
 
 	mw := Timeout(100 * time.Millisecond)
@@ -209,7 +211,7 @@ func TestTimeoutMiddlewarePassesThroughFastHandler(t *testing.T) {
 // so the handler runs synchronously without spawning a worker.
 func TestTimeoutMiddlewareZeroDurationPassesThrough(t *testing.T) {
 	eng := New(&memTransportForTest{})
-	ctx := eng.newContext(context.Background(), wireRequest{TraceID: 4})
+	ctx := eng.newContext(context.Background(), core.Request{TraceID: 4})
 	ctx.Path = "/zero"
 
 	called := false
@@ -257,7 +259,7 @@ func TestTracingMiddlewareStampsParentID(t *testing.T) {
 	eng := New(&memTransportForTest{})
 	sink := &collectingSink{}
 
-	ctx := eng.newContext(context.Background(), wireRequest{TraceID: 100, ParentID: 999})
+	ctx := eng.newContext(context.Background(), core.Request{TraceID: 100, ParentID: 999})
 	ctx.Path = "/child"
 	ctx.ParentID = 999
 
@@ -291,7 +293,7 @@ func TestTracingMiddlewareRootHasZeroParentID(t *testing.T) {
 	eng := New(&memTransportForTest{})
 	sink := &collectingSink{}
 
-	ctx := eng.newContext(context.Background(), wireRequest{TraceID: 42})
+	ctx := eng.newContext(context.Background(), core.Request{TraceID: 42})
 	ctx.Path = "/root"
 
 	mw := Tracing(sink, "test")
@@ -316,12 +318,12 @@ func TestTracingMiddlewareMarksErrorStatus(t *testing.T) {
 	eng := New(&memTransportForTest{})
 	sink := &collectingSink{}
 
-	ctx := eng.newContext(context.Background(), wireRequest{TraceID: 1})
+	ctx := eng.newContext(context.Background(), core.Request{TraceID: 1})
 	ctx.Path = "/bad"
 
 	mw := Tracing(sink, "test")
 	handler := mw(func(c *Context, req []byte) ([]byte, error) {
-		return nil, ErrServer
+		return nil, core.ErrServer
 	})
 
 	_, _ = handler(ctx, nil)
@@ -415,13 +417,13 @@ func TestSignalerEmitReturnsErrWhenNoBus(t *testing.T) {
 // Used by the no-bus regression tests.
 type transportOnly struct{}
 
-func (transportOnly) QueueSubscribe(subject, group string, h Handler) (func(), error) {
+func (transportOnly) QueueSubscribe(subject, group string, h core.Handler) (func(), error) {
 	return func() {}, nil
 }
 func (transportOnly) Request(subject string, data []byte) ([]byte, error) {
-	return nil, ErrNoResponder
+	return nil, core.ErrNoResponder
 }
 func (transportOnly) RequestWithContext(_ context.Context, subject string, data []byte) ([]byte, error) {
-	return nil, ErrNoResponder
+	return nil, core.ErrNoResponder
 }
 func (transportOnly) Close() error { return nil }

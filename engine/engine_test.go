@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/scyna/impl/core"
 	"github.com/scyna/impl/engine"
 )
 
@@ -13,20 +14,20 @@ import (
 
 type memTransport struct {
 	mu   sync.Mutex
-	rr   map[string]engine.Handler
-	subs map[string][]engine.EventHandler
+	rr   map[string]core.Handler
+	subs map[string][]core.EventHandler
 }
 
 func newMemTransport() *memTransport {
-	return &memTransport{rr: map[string]engine.Handler{}, subs: map[string][]engine.EventHandler{}}
+	return &memTransport{rr: map[string]core.Handler{}, subs: map[string][]core.EventHandler{}}
 }
 
 var (
-	_ engine.Transport = (*memTransport)(nil)
-	_ engine.Bus       = (*memTransport)(nil)
+	_ core.Transport = (*memTransport)(nil)
+	_ core.Bus       = (*memTransport)(nil)
 )
 
-func (m *memTransport) QueueSubscribe(subject, group string, h engine.Handler) (func(), error) {
+func (m *memTransport) QueueSubscribe(subject, group string, h core.Handler) (func(), error) {
 	m.mu.Lock()
 	m.rr[subject] = h
 	m.mu.Unlock()
@@ -42,7 +43,7 @@ func (m *memTransport) RequestWithContext(_ context.Context, subject string, dat
 	h, ok := m.rr[subject]
 	m.mu.Unlock()
 	if !ok {
-		return nil, engine.ErrNoResponder
+		return nil, core.ErrNoResponder
 	}
 	return h(data)
 }
@@ -51,7 +52,7 @@ func (m *memTransport) Close() error { return nil }
 
 func (m *memTransport) Publish(subject string, data []byte) error {
 	m.mu.Lock()
-	hs := append([]engine.EventHandler(nil), m.subs[subject]...)
+	hs := append([]core.EventHandler(nil), m.subs[subject]...)
 	m.mu.Unlock()
 	for _, h := range hs {
 		h(data)
@@ -59,7 +60,7 @@ func (m *memTransport) Publish(subject string, data []byte) error {
 	return nil
 }
 
-func (m *memTransport) Subscribe(subject, _ string, h engine.EventHandler) (func(), error) {
+func (m *memTransport) Subscribe(subject, _ string, h core.EventHandler) (func(), error) {
 	m.mu.Lock()
 	m.subs[subject] = append(m.subs[subject], h)
 	m.mu.Unlock()
