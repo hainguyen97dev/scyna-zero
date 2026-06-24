@@ -1,30 +1,24 @@
-package nats
+package engine
 
 import (
 	"encoding/json"
 
 	"github.com/scyna/impl/core"
-	"github.com/scyna/impl/engine"
 )
 
-// Sink publishes traces/logs over NATS while keeping the core engine independent of
-// transport: the engine only knows the TraceSink/LogSink interfaces; concrete adapters
-// live at this transport layer.
-
 // SignalTraceSink publishes each Span (JSON) to a subject for the control-plane to collect.
+// Uses core.Bus so any bus implementation (NATS, JetStream, in-memory) works.
 type SignalTraceSink struct {
 	bus     core.Bus
 	subject string
 }
 
-var _ engine.TraceSink = (*SignalTraceSink)(nil)
+var _ TraceSink = (*SignalTraceSink)(nil)
 
-// NewSignalTraceSink uses a bus (core NATS or JetStream) + target subject.
 func NewSignalTraceSink(bus core.Bus, subject string) *SignalTraceSink {
 	return &SignalTraceSink{bus: bus, subject: subject}
 }
 
-// wireSpan is the serializable form of engine.Span (engine.Span fields have no JSON tags).
 type wireSpan struct {
 	ID         uint64 `json:"id"`
 	ParentID   uint64 `json:"parent_id,omitempty"`
@@ -36,7 +30,7 @@ type wireSpan struct {
 	Status     int    `json:"status"`
 }
 
-func (s *SignalTraceSink) Record(span engine.Span) {
+func (s *SignalTraceSink) Record(span Span) {
 	data, err := json.Marshal(wireSpan{
 		ID:         span.ID,
 		ParentID:   span.ParentID,
@@ -50,7 +44,7 @@ func (s *SignalTraceSink) Record(span engine.Span) {
 	if err != nil {
 		return
 	}
-	_ = s.bus.Publish(s.subject, data) // best-effort: trace must not block the main flow
+	_ = s.bus.Publish(s.subject, data)
 }
 
 // SignalLogSink publishes each LogRecord (JSON) to a subject.
@@ -59,7 +53,7 @@ type SignalLogSink struct {
 	subject string
 }
 
-var _ engine.LogSink = (*SignalLogSink)(nil)
+var _ LogSink = (*SignalLogSink)(nil)
 
 func NewSignalLogSink(bus core.Bus, subject string) *SignalLogSink {
 	return &SignalLogSink{bus: bus, subject: subject}
@@ -73,7 +67,7 @@ type wireLog struct {
 	Caller   string `json:"caller,omitempty"`
 }
 
-func (s *SignalLogSink) Log(r engine.LogRecord) {
+func (s *SignalLogSink) Log(r LogRecord) {
 	data, err := json.Marshal(wireLog{
 		Level:    int(r.Level),
 		Message:  r.Message,
