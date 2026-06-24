@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/scyna/impl/x/idgen"
-	"github.com/scyna/impl/x/resilience"
+	"github.com/scyna/impl/lib/idgen"
+	"github.com/scyna/impl/lib/resilience"
 )
 
 // Engine wraps Transport (request/reply) and Bus (pub/sub), providing the endpoint layer:

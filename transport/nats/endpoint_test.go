@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/scyna/impl/engine"
-	"github.com/scyna/impl/x/resilience"
+	"github.com/scyna/impl/lib/resilience"
 )
 
 type greetReq struct {

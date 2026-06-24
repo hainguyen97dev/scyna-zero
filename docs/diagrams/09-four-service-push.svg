@@ -1,0 +1,114 @@
+<svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" font-family="ui-sans-serif,system-ui,'Segoe UI',sans-serif" role="img" aria-labelledby="t d">
+  <title id="t">Four-service chat with realtime push</title>
+  <desc id="d">Write path: sender posts a message via the stateless gateway to chat-svc, which verifies the JWT against auth-svc JWKS, stores the message, publishes a durable event, and replies fast. Delivery path: push-svc consumes the event and pushes it to the recipient over a persistent WebSocket, routing to the exact node holding that user's connection via a per-user NATS subject.</desc>
+  <rect x="0" y="0" width="960" height="600" fill="#ffffff"/>
+  <style>
+    .h{font-size:19px;font-weight:700;fill:#15171a;}
+    .s{font-size:11px;fill:#5b6168;}
+    .m{font-size:12px;fill:#15171a;}
+    .tag{font-size:10px;font-weight:700;letter-spacing:.4px;fill:#6b7280;}
+    .band{font-size:11px;font-weight:700;letter-spacing:.5px;}
+    .box{rx:11;stroke-width:1.6;}
+    .cli{fill:#fff4d6;stroke:#f5c451;}
+    .gw{fill:#e0f2fe;stroke:#38bdf8;}
+    .chat{fill:#dcfce7;stroke:#4ade80;}
+    .auth{fill:#dbeafe;stroke:#60a5fa;}
+    .push{fill:#ccfbf1;stroke:#2dd4bf;}
+    .fabric{fill:#ede9fe;stroke:#a78bfa;}
+    .req{stroke:#374151;stroke-width:2.1;fill:none;marker-end:url(#a);}
+    .rep{stroke:#16a34a;stroke-width:2;fill:none;stroke-dasharray:6 5;marker-end:url(#ag);}
+    .evt{stroke:#db2777;stroke-width:2.3;fill:none;marker-end:url(#ap);}
+    .ws{stroke:#0d9488;stroke-width:2.3;fill:none;marker-end:url(#at);}
+    .conn{stroke:#94a3b8;stroke-width:1.8;fill:none;stroke-dasharray:5 4;marker-end:url(#ac);}
+    .num{font-size:11px;font-weight:700;fill:#fff;}
+  </style>
+  <defs>
+    <marker id="a" markerWidth="10" markerHeight="10" refX="7.5" refY="5" orient="auto"><path d="M0 1 L8 5 L0 9" fill="none" stroke="#374151" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="ag" markerWidth="10" markerHeight="10" refX="7.5" refY="5" orient="auto"><path d="M0 1 L8 5 L0 9" fill="none" stroke="#16a34a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="ap" markerWidth="10" markerHeight="10" refX="7.5" refY="5" orient="auto"><path d="M0 1 L8 5 L0 9" fill="none" stroke="#db2777" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="at" markerWidth="10" markerHeight="10" refX="7.5" refY="5" orient="auto"><path d="M0 1 L8 5 L0 9" fill="none" stroke="#0d9488" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="ac" markerWidth="10" markerHeight="10" refX="7.5" refY="5" orient="auto"><path d="M0 1 L8 5 L0 9" fill="none" stroke="#94a3b8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></marker>
+  </defs>
+
+  <text class="h" x="40" y="32">4 service: gateway · auth · chat · push  — write path (sync) vs delivery path (async)</text>
+
+  <text class="band" x="40" y="62" fill="#374151">WRITE PATH — đồng bộ, nhanh, stateless</text>
+
+  <rect class="box cli" x="36" y="74" width="150" height="80"/>
+  <text class="tag" x="52" y="95">SENDER CLIENT</text>
+  <text class="m" x="52" y="116">POST /chat/send</text>
+  <text class="s" x="52" y="134">Bearer JWT</text>
+  <text class="s" x="52" y="149">{ room, text }</text>
+
+  <rect class="box gw" x="212" y="74" width="172" height="80"/>
+  <text class="tag" x="228" y="95">API GATEWAY (engine)</text>
+  <text class="m" x="228" y="116">HTTP → NATS</text>
+  <text class="s" x="228" y="134">stateless · dễ scale</text>
+  <text class="s" x="228" y="149">strip Authorization → tok</text>
+
+  <rect class="box chat" x="430" y="74" width="158" height="80"/>
+  <text class="tag" x="446" y="95">CHAT-SVC</text>
+  <text class="m" x="446" y="116">verify + store msg</text>
+  <text class="s" x="446" y="134">Publish MessageSent</text>
+  <text class="s" x="446" y="149">pod pool, queue group</text>
+
+  <rect class="box auth" x="636" y="74" width="150" height="80"/>
+  <text class="tag" x="652" y="95">AUTH-SVC</text>
+  <text class="m" x="652" y="116">/auth/jwks</text>
+  <text class="s" x="652" y="134">public keys (RS256)</text>
+  <text class="s" x="652" y="149">verify LOCAL, cache kid</text>
+
+  <path class="req" d="M186 106 H210"/>
+  <circle cx="198" cy="106" r="8" fill="#374151"/><text class="num" x="198" y="110" text-anchor="middle">1</text>
+  <path class="req" d="M384 106 H428"/>
+  <circle cx="406" cy="98" r="8" fill="#374151"/><text class="num" x="406" y="102" text-anchor="middle">2</text>
+  <text class="s" x="392" y="122">API.chat.send</text>
+  <path class="conn" d="M588 100 H634"/>
+  <text class="s" x="592" y="93" fill="#2563eb">fetch JWKS (cache miss)</text>
+
+  <path class="rep" d="M428 140 H386"/>
+  <path class="rep" d="M210 140 H188"/>
+  <circle cx="300" cy="170" r="8" fill="#16a34a"/><text class="num" x="300" y="174" text-anchor="middle">4</text>
+  <text class="s" x="314" y="174" fill="#16a34a">reply 200 OK {message_id} — FAST PATH, user unblocked ngay</text>
+
+  <rect class="box fabric" x="36" y="250" width="888" height="64"/>
+  <text class="tag" x="52" y="272">NATS  (req/reply · queue groups)   +   JetStream  (durable events, at-least-once)</text>
+  <text class="s" x="52" y="296">backbone giữa các service — KHÔNG giữ kết nối client. Event MessageSent nằm trong stream, redeliver tới khi ack.</text>
+
+  <path class="evt" d="M500 154 V248"/>
+  <circle cx="500" cy="200" r="8" fill="#db2777"/><text class="num" x="500" y="204" text-anchor="middle">3</text>
+  <text class="s" x="510" y="200" fill="#db2777">store + Publish MessageSent (durable)</text>
+
+  <text class="band" x="40" y="346" fill="#0d9488">DELIVERY PATH — bất đồng bộ, stateful (giữ socket)</text>
+
+  <rect class="box push" x="200" y="360" width="280" height="100"/>
+  <text class="tag" x="216" y="382">PUSH-SVC  (pod pool — stateful)</text>
+  <text class="m" x="216" y="404">subscribe MessageSent</text>
+  <text class="s" x="216" y="422">pod giữ socket của user U subscribe push.user.U</text>
+  <text class="s" x="216" y="440">→ Publish push.user.&lt;rid&gt;: NATS route tới đúng pod</text>
+  <text class="s" x="216" y="456">heartbeat · reconnect · presence</text>
+
+  <rect class="box cli" x="560" y="360" width="220" height="100"/>
+  <text class="tag" x="576" y="382">RECIPIENT CLIENT</text>
+  <text class="m" x="576" y="404">WebSocket / SSE</text>
+  <text class="s" x="576" y="422">kết nối thường trực tới push-svc</text>
+  <text class="s" x="576" y="440">nhận message realtime</text>
+
+  <path class="evt" d="M300 314 V358"/>
+  <circle cx="300" cy="336" r="8" fill="#db2777"/><text class="num" x="300" y="340" text-anchor="middle">5</text>
+  <text class="s" x="312" y="340" fill="#db2777">deliver (async, sau khi đã reply)</text>
+
+  <path class="ws" d="M480 400 H558"/>
+  <circle cx="520" cy="392" r="8" fill="#0d9488"/><text class="num" x="520" y="396" text-anchor="middle">7</text>
+  <text class="s" x="486" y="392" fill="#0d9488">push qua socket</text>
+
+  <path class="conn" d="M560 432 H482"/>
+  <circle cx="520" cy="448" r="8" fill="#94a3b8"/><text class="num" x="520" y="452" text-anchor="middle">0</text>
+  <text class="s" x="486" y="452" fill="#64748b">WS connect + presence (trước đó)</text>
+
+  <rect x="40" y="492" width="884" height="92" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text class="s" x="56" y="514" font-weight="700">Vì sao tách 4 mảnh:</text>
+  <text class="s" x="56" y="534">• Gateway stateless (request ngắn) ≠ Push stateful (socket dài) → vòng đời, scale, restart khác nhau, không nên nhốt chung.</text>
+  <text class="s" x="56" y="552">• chat-svc KHÔNG gọi thẳng push-svc — chỉ publish event; push-svc tự lo. Chat không cần biết người nhận online hay đang ở pod nào.</text>
+  <text class="s" x="56" y="570">• "Biết user ở đâu" giải bằng subject push.user.&lt;id&gt;: pod giữ socket subscribe subject đó, NATS tự route — không cần registry trung tâm.</text>
+</svg>

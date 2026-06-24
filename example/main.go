@@ -12,8 +12,8 @@ import (
 	natsserver "github.com/nats-io/nats-server/v2/server"
 	"github.com/scyna/impl/engine"
 	scynanats "github.com/scyna/impl/transport/nats"
-	"github.com/scyna/impl/x/idgen"
-	"github.com/scyna/impl/x/resilience"
+	"github.com/scyna/impl/lib/idgen"
+	"github.com/scyna/impl/lib/resilience"
 )
 
 type greetReq struct {

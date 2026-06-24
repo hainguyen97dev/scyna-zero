@@ -114,7 +114,22 @@ func TestAppLifecycleOrder(t *testing.T) {
 
 	var mu sync.Mutex
 	var order []string
-	add := func(s string) { mu.Lock(); order = append(order, s); mu.Unlock() }
+	// add/snapshot wrap every access to `order` in the mutex. Without
+	// `snapshot`, the test reads `order` from the main goroutine without
+	// synchronization and `go test -race` flags it (regression for the
+	// "logical safety ≠ memory safety" class of bug).
+	add := func(s string) {
+		mu.Lock()
+		order = append(order, s)
+		mu.Unlock()
+	}
+	snapshot := func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		cp := make([]string, len(order))
+		copy(cp, order)
+		return cp
+	}
 
 	app.OnStart(func() error { add("start1"); return nil })
 	app.OnStop(func() { add("stop1") })
@@ -129,13 +144,14 @@ func TestAppLifecycleOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	got := snapshot()
 	want := []string{"start1", "start2", "stop2", "stop1"} // stop chạy ngược
-	if len(order) != len(want) {
-		t.Fatalf("order=%v want=%v", order, want)
+	if len(got) != len(want) {
+		t.Fatalf("order=%v want=%v", got, want)
 	}
 	for i := range want {
-		if order[i] != want[i] {
-			t.Fatalf("order=%v want=%v", order, want)
+		if got[i] != want[i] {
+			t.Fatalf("order=%v want=%v", got, want)
 		}
 	}
 }

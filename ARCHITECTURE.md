@@ -50,3 +50,68 @@ ta *có thể* viết adapter khác — nhưng **mới chỉ có adapter NATS** 
 **Trade-off:** scyna cố tình không nhúng HTTP listener vào service mà đẩy ra gateway
 — service gọn, nhưng mọi traffic bắt buộc qua NATS (thêm 1 hop). Muốn service tự nghe
 HTTP để bớt hop thì đây chính là chỗ viết adapter mới sau interface `Transport`.
+
+---
+
+## 5. Bảo vệ service nhiều lớp (resilience)
+
+Lấy cảm hứng từ go-zero. Request đi qua 3 lớp trước khi thành RPC call ra ngoài:
+admission control (rate limit, concurrency shedding) → execution guard (timeout, panic
+recover) → downstream protection (circuit breaker, retry). Tất cả hiện thực trong
+`x/resilience` + `engine/middleware.go`.
+
+![Multi-layer service protection](./docs/diagrams/05-service-protection.svg)
+
+---
+
+# Ví dụ thực tế — Chat realtime (auth · chat · push)
+
+Phần dưới minh hoạ 4 mặt phẳng giao tiếp hoạt động cùng nhau qua một hệ chat. Đây là
+**thiết kế minh hoạ** (auth-svc / chat-svc / push-svc là ví dụ), dựng trên cơ chế auth
+thật trong `x/auth` (JWT RS256, JWKS, scopes, `c.Subject()`).
+
+## 6. Login & phát hành token (auth-svc)
+
+auth-svc verify credential, ký JWT (sub/scope/exp/kid), trả token; đồng thời expose
+`/auth/jwks` để service khác lấy public key tự verify. → auth-svc chỉ *phát* token, việc
+*kiểm* token phân tán ở từng service.
+
+![Auth login](./docs/diagrams/06-auth-login.svg)
+
+## 7. Gửi message có xác thực (chat-svc)
+
+Auth middleware verify JWT tại chỗ (key từ JWKS, cache theo kid), handler lưu message,
+`Publish MessageSent` (JetStream durable) cho fan-out, và `c.Raise(MessageStored{})`
+(DomainBus in-process) cho việc nội bộ.
+
+![Chat send authenticated](./docs/diagrams/07-chat-send-authenticated.svg)
+
+## 8. Cùng luồng đó theo trình tự thời gian
+
+Nhấn mạnh **fast path**: phần bắt buộc (lưu message) xong là reply ngay; fan-out + domain
+event chạy async **sau** khi user đã nhận phản hồi.
+
+![Chat send sequence](./docs/diagrams/08-chat-send-sequence.svg)
+
+## 9. Thêm push realtime — 4 service
+
+NATS lo delivery *giữa các service*, nhưng đẩy realtime tới *người nhận* cần **push-svc
+riêng** (giữ WebSocket, biết user đang cắm ở pod nào). Tách write path (sync, stateless)
+khỏi delivery path (async, stateful).
+
+![Four-service push](./docs/diagrams/09-four-service-push.svg)
+
+## 10. Fan-out group chat
+
+chat-svc chỉ phát 1 event; fan-out consumer "nở" ra danh sách member rồi `Publish
+push.user.<uid>` cho từng người. NATS tự route tới đúng pod giữ socket; multi-device
+cùng nhận.
+
+![Group fan-out](./docs/diagrams/10-group-fanout.svg)
+
+## 11. Người nhận offline + bắt tin nhỡ khi reconnect
+
+Nguyên tắc cốt lõi: **DB là nguồn sự thật, live push chỉ là lớp tăng tốc**. Offline thì
+mất push (không sao), reconnect gọi `/chat/history?since=last_seen` để bắt lại — không mất tin.
+
+![Offline catch-up](./docs/diagrams/11-offline-catchup.svg)

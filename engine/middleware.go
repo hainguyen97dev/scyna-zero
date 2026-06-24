@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/scyna/impl/x/auth"
-	"github.com/scyna/impl/x/resilience"
+	"github.com/scyna/impl/lib/auth"
+	"github.com/scyna/impl/lib/resilience"
 )
 
 // EndpointHandler is a business handler at the endpoint layer (carries Context, unlike

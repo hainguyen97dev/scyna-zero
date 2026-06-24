@@ -19,8 +19,8 @@ import (
 	natsserver "github.com/nats-io/nats-server/v2/server"
 	"github.com/scyna/impl/engine"
 	scynanats "github.com/scyna/impl/transport/nats"
-	"github.com/scyna/impl/x/auth"
-	"github.com/scyna/impl/x/crypto"
+	"github.com/scyna/impl/lib/auth"
+	"github.com/scyna/impl/lib/crypto"
 )
 
 // staticKey là KeyResolver đơn giản: trả secret HS256 không quan tâm kid.

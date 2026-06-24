@@ -4,12 +4,15 @@ go 1.22
 
 // Chạy `GOWORK=off go mod tidy` để sinh go.sum + indirect deps.
 require (
+	github.com/gocql/gocql v1.7.0
 	github.com/nats-io/nats-server/v2 v2.10.22
 	github.com/nats-io/nats.go v1.37.0
 	golang.org/x/crypto v0.31.0
 )
 
 require (
+	github.com/golang/snappy v0.0.3 // indirect
+	github.com/hailocab/go-hostpool v0.0.0-20160125115350-e80d13ce29ed // indirect
 	github.com/klauspost/compress v1.17.11 // indirect
 	github.com/minio/highwayhash v1.0.3 // indirect
 	github.com/nats-io/jwt/v2 v2.5.8 // indirect
@@ -17,4 +20,5 @@ require (
 	github.com/nats-io/nuid v1.0.1 // indirect
 	golang.org/x/sys v0.28.0 // indirect
 	golang.org/x/time v0.7.0 // indirect
+	gopkg.in/inf.v0 v0.9.1 // indirect
 )

@@ -9,7 +9,7 @@ import (
 	natsserver "github.com/nats-io/nats-server/v2/server"
 	"github.com/scyna/impl/engine"
 	scynanats "github.com/scyna/impl/transport/nats"
-	"github.com/scyna/impl/x/resilience"
+	"github.com/scyna/impl/lib/resilience"
 )
 
 // runServer bật một NATS server nhúng trên cổng ngẫu nhiên (cách test chuẩn của NATS).

@@ -3,6 +3,7 @@ package engine
 import (
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 )
 
@@ -15,7 +16,12 @@ type App struct {
 	eng      *Engine
 	setups   []func() error
 	cleanups []func()
-	sig      chan os.Signal
+
+	// sig is created in Run() and may be read by Shutdown() from any
+	// goroutine. Without sigMu, Run() and Shutdown() race on the
+	// pointer/channel — `go test -race` flags it (regression fix).
+	sig   chan os.Signal
+	sigMu sync.Mutex
 }
 
 // NewApp creates an App bound to an engine.
@@ -72,6 +78,16 @@ func (a *App) Stop() {
 	}
 	a.cleanups = nil
 	a.eng.domain.Stop()
+
+	// Unregister the signal handler so the OS signal isn't delivered to a
+	// channel we no longer read from (which would log a "signal received"
+	// warning on shutdown).
+	a.sigMu.Lock()
+	if a.sig != nil {
+		signal.Stop(a.sig)
+		a.sig = nil
+	}
+	a.sigMu.Unlock()
 }
 
 // Run = Start then blocks until SIGINT/SIGTERM (or Shutdown), finally Stop.
@@ -79,19 +95,30 @@ func (a *App) Run() error {
 	if err := a.Start(); err != nil {
 		return err
 	}
-	a.sig = make(chan os.Signal, 1)
-	signal.Notify(a.sig, syscall.SIGINT, syscall.SIGTERM)
-	<-a.sig
+
+	ch := make(chan os.Signal, 1)
+	signal.Notify(ch, syscall.SIGINT, syscall.SIGTERM)
+
+	a.sigMu.Lock()
+	a.sig = ch
+	a.sigMu.Unlock()
+
+	<-ch
 	a.Stop()
 	return nil
 }
 
 // Shutdown programmatically stops Run (for tests or code-driven shutdown).
+// Safe to call before Run() (no-op) and from any goroutine.
 func (a *App) Shutdown() {
-	if a.sig != nil {
+	a.sigMu.Lock()
+	ch := a.sig
+	a.sigMu.Unlock()
+	if ch != nil {
 		select {
-		case a.sig <- syscall.SIGTERM:
+		case ch <- syscall.SIGTERM:
 		default:
+			// channel already has a pending signal; nothing to do.
 		}
 	}
 }
