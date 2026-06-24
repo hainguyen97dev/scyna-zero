@@ -1,28 +1,29 @@
+// Package event provides domain and integration event primitives:
+// outbox (at-least-once delivery) and inbox (idempotent consumption).
+// It depends on core.Bus only — never on engine or a concrete transport.
 package event
 
 import (
 	"sync"
 
-	"github.com/scyna/impl/engine"
+	"github.com/scyna/impl/core"
 )
 
-// OutboxStore persists events in the same transaction as the aggregate state write
-// (production: Postgres/Scylla).
+// OutboxStore persists events in the same transaction as the aggregate state write.
 type OutboxStore interface {
-	Append(e Event) error // call inside the state-write transaction
-	LoadPending(n int) ([]Event, error)
+	Append(e core.Event) error
+	LoadPending(n int) ([]core.Event, error)
 	MarkPublished(id string) error
 }
 
 // Publisher relays outbox events to the bus. At-least-once: if the process crashes
-// after Publish but before MarkPublished, the event will be resent on the next run
-// (consumers must be idempotent — see Inbox).
+// after Publish but before MarkPublished, the event will be resent on the next run.
 type Publisher struct {
-	bus   engine.Bus
+	bus   core.Bus
 	store OutboxStore
 }
 
-func NewPublisher(bus engine.Bus, store OutboxStore) *Publisher {
+func NewPublisher(bus core.Bus, store OutboxStore) *Publisher {
 	return &Publisher{bus: bus, store: store}
 }
 
@@ -46,28 +47,27 @@ func (p *Publisher) PublishPending(n int) (int, error) {
 }
 
 // MemoryOutbox is a reference in-memory implementation for testing.
-// Replace with Postgres/Scylla in production.
 type MemoryOutbox struct {
 	mu      sync.Mutex
-	pending []Event
+	pending []core.Event
 }
 
 func NewMemoryOutbox() *MemoryOutbox { return &MemoryOutbox{} }
 
-func (m *MemoryOutbox) Append(e Event) error {
+func (m *MemoryOutbox) Append(e core.Event) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.pending = append(m.pending, e)
 	return nil
 }
 
-func (m *MemoryOutbox) LoadPending(n int) ([]Event, error) {
+func (m *MemoryOutbox) LoadPending(n int) ([]core.Event, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if n > len(m.pending) {
 		n = len(m.pending)
 	}
-	out := make([]Event, n)
+	out := make([]core.Event, n)
 	copy(out, m.pending[:n])
 	return out, nil
 }
