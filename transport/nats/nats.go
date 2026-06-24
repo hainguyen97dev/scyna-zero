@@ -1,4 +1,4 @@
-// Package nats implements engine.Transport and engine.Bus on top of NATS.
+// Package nats implements core.Transport and core.Bus on top of NATS.
 // QueueSubscribe provides load balancing via NATS queue groups; Request/Reply
 // carries typed errors in message headers; Publish/Subscribe handles domain events.
 package nats
@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/nats-io/nats.go"
-	"github.com/scyna/impl/engine"
+	"github.com/scyna/impl/core"
 )
 
 const (
@@ -20,7 +20,7 @@ const (
 	statusErr = "error"
 )
 
-// coder is any error that carries a stable code (engine.Error, RemoteError, …).
+// coder is any error that carries a stable code (core.Error, RemoteError, …).
 type coder interface{ Code() string }
 
 type Config struct {
@@ -40,8 +40,8 @@ type Transport struct {
 
 // Compile-time interface checks.
 var (
-	_ engine.Transport = (*Transport)(nil)
-	_ engine.Bus       = (*Transport)(nil)
+	_ core.Transport = (*Transport)(nil)
+	_ core.Bus       = (*Transport)(nil)
 )
 
 func Connect(cfg Config) (*Transport, error) {
@@ -73,7 +73,7 @@ func New(nc *nats.Conn, requestTimeout time.Duration) *Transport {
 	return &Transport{conn: nc, requestTimeout: requestTimeout}
 }
 
-func (t *Transport) QueueSubscribe(subject, group string, h engine.Handler) (func(), error) {
+func (t *Transport) QueueSubscribe(subject, group string, h core.Handler) (func(), error) {
 	sub, err := t.conn.QueueSubscribe(subject, group, func(m *nats.Msg) {
 		resp, herr := h(m.Data)
 		reply := &nats.Msg{Header: nats.Header{}}
@@ -109,10 +109,10 @@ func (t *Transport) RequestWithContext(ctx context.Context, subject string, data
 	msg, err := t.conn.RequestWithContext(ctx, subject, data)
 	if err != nil {
 		if errors.Is(err, nats.ErrNoResponders) {
-			return nil, engine.ErrNoResponder
+			return nil, core.ErrNoResponder
 		}
 		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, nats.ErrTimeout) {
-			return nil, engine.ErrTimeout
+			return nil, core.ErrTimeout
 		}
 		return nil, err
 	}
@@ -132,7 +132,7 @@ func (t *Transport) Publish(subject string, data []byte) error {
 
 // Subscribe receives events. A non-empty queue enables queue-group load balancing within
 // the group; an empty queue broadcasts to every subscriber (use for scope-all signals).
-func (t *Transport) Subscribe(subject, queue string, h engine.EventHandler) (func(), error) {
+func (t *Transport) Subscribe(subject, queue string, h core.EventHandler) (func(), error) {
 	cb := func(m *nats.Msg) { h(m.Data) }
 	var (
 		sub *nats.Subscription

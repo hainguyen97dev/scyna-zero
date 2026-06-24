@@ -7,6 +7,7 @@ import (
 	"time"
 
 	natsserver "github.com/nats-io/nats-server/v2/server"
+	"github.com/scyna/impl/core"
 	"github.com/scyna/impl/engine"
 	scynanats "github.com/scyna/impl/transport/nats"
 	"github.com/scyna/impl/lib/resilience"
@@ -116,7 +117,7 @@ func TestNoResponder(t *testing.T) {
 	defer tr.Close()
 	eng := engine.New(tr)
 
-	if _, err := eng.Call("svc.missing", nil, engine.CallOptions{}); !errors.Is(err, engine.ErrNoResponder) {
+	if _, err := eng.Call("svc.missing", nil, engine.CallOptions{}); !errors.Is(err, core.ErrNoResponder) {
 		t.Fatalf("want ErrNoResponder, got %v", err)
 	}
 }

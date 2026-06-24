@@ -3,6 +3,7 @@ package nats
 import (
 	"encoding/json"
 
+	"github.com/scyna/impl/core"
 	"github.com/scyna/impl/engine"
 )
 
@@ -12,14 +13,14 @@ import (
 
 // SignalTraceSink publishes each Span (JSON) to a subject for the control-plane to collect.
 type SignalTraceSink struct {
-	bus     engine.Bus
+	bus     core.Bus
 	subject string
 }
 
 var _ engine.TraceSink = (*SignalTraceSink)(nil)
 
 // NewSignalTraceSink uses a bus (core NATS or JetStream) + target subject.
-func NewSignalTraceSink(bus engine.Bus, subject string) *SignalTraceSink {
+func NewSignalTraceSink(bus core.Bus, subject string) *SignalTraceSink {
 	return &SignalTraceSink{bus: bus, subject: subject}
 }
 
@@ -54,13 +55,13 @@ func (s *SignalTraceSink) Record(span engine.Span) {
 
 // SignalLogSink publishes each LogRecord (JSON) to a subject.
 type SignalLogSink struct {
-	bus     engine.Bus
+	bus     core.Bus
 	subject string
 }
 
 var _ engine.LogSink = (*SignalLogSink)(nil)
 
-func NewSignalLogSink(bus engine.Bus, subject string) *SignalLogSink {
+func NewSignalLogSink(bus core.Bus, subject string) *SignalLogSink {
 	return &SignalLogSink{bus: bus, subject: subject}
 }
 

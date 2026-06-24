@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/scyna/impl/core"
 	"github.com/scyna/impl/engine"
 	"github.com/scyna/impl/lib/resilience"
 )
@@ -58,7 +59,7 @@ func TestEndpointErrorDoesNotLeak(t *testing.T) {
 	const secret = "secret-internal-db-dsn"
 	if _, err := engine.RegisterEndpoint(eng, "/boom",
 		func(c *engine.Context, req greetReq) (greetResp, error) {
-			return greetResp{}, engine.ErrBadRequest.WithCause(errors.New(secret))
+			return greetResp{}, core.ErrBadRequest.WithCause(errors.New(secret))
 		}); err != nil {
 		t.Fatal(err)
 	}
@@ -68,9 +69,9 @@ func TestEndpointErrorDoesNotLeak(t *testing.T) {
 	if err == nil {
 		t.Fatal("want error")
 	}
-	var ce *engine.Error
+	var ce *core.Error
 	if !errors.As(err, &ce) || ce.Code() != "BadRequest" {
-		t.Fatalf("want *engine.Error code BadRequest, got %v", err)
+		t.Fatalf("want *core.Error code BadRequest, got %v", err)
 	}
 	if strings.Contains(err.Error(), secret) {
 		t.Fatalf("RÒ RỈ chi tiết nội bộ qua wire: %v", err)
@@ -102,7 +103,7 @@ func TestEndpointRateLimitMiddleware(t *testing.T) {
 		case err == nil:
 			ok++
 		default:
-			var ce *engine.Error
+			var ce *core.Error
 			if errors.As(err, &ce) && ce.Code() == "RateLimited" {
 				limited++
 			} else {

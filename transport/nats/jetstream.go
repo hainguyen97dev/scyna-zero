@@ -1,4 +1,4 @@
-// Package nats — JetStream adapter for engine.Bus / engine.DurableBus.
+// Package nats — JetStream adapter for core.Bus / core.DurableBus.
 //
 // Unlike Transport (core NATS, fire-and-forget): JetStream PERSISTS events to a stream
 // and durable consumers REMEMBER their position + REDELIVER if not acked. This provides
@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/nats-io/nats.go"
-	"github.com/scyna/impl/engine"
+	"github.com/scyna/impl/core"
 )
 
 // JetStream wraps a *nats.Conn, ensures the stream exists, and publishes/receives durable events.
@@ -24,8 +24,8 @@ type JetStream struct {
 
 // compile-time interface assertion.
 var (
-	_ engine.Bus        = (*JetStream)(nil)
-	_ engine.DurableBus = (*JetStream)(nil)
+	_ core.Bus        = (*JetStream)(nil)
+	_ core.DurableBus = (*JetStream)(nil)
 )
 
 // StreamConfig is a minimal stream configuration.
@@ -71,7 +71,7 @@ func (j *JetStream) Publish(subject string, data []byte) error {
 // "durable bus = safe" expectation). EventHandler has no error return so the
 // only failure signal is a panic — recovered here to keep the subscriber alive.
 // Regression for IMPROVEMENTS #5.
-func (j *JetStream) Subscribe(subject, queue string, h engine.EventHandler) (func(), error) {
+func (j *JetStream) Subscribe(subject, queue string, h core.EventHandler) (func(), error) {
 	cb := func(m *nats.Msg) {
 		defer func() {
 			if r := recover(); r != nil {
@@ -86,7 +86,7 @@ func (j *JetStream) Subscribe(subject, queue string, h engine.EventHandler) (fun
 }
 
 // SubscribeDurable (DurableBus): acks when the handler returns nil, naks (redelivers) on error.
-func (j *JetStream) SubscribeDurable(subject, durable string, h engine.DurableHandler) (func(), error) {
+func (j *JetStream) SubscribeDurable(subject, durable string, h core.DurableHandler) (func(), error) {
 	cb := func(m *nats.Msg) {
 		if err := h(m.Data); err != nil {
 			_ = m.Nak() // error -> redeliver later
