@@ -6,6 +6,7 @@ import (
 	"time"
 
 	natsserver "github.com/nats-io/nats-server/v2/server"
+	"github.com/scyna/impl/core"
 	"github.com/scyna/impl/event"
 	scynanats "github.com/scyna/impl/transport/nats"
 )
@@ -58,7 +59,7 @@ func TestOutboxRelayThenInboxDedup(t *testing.T) {
 
 	// Producer: ghi event vào outbox rồi relay sang bus.
 	ob := event.NewMemoryOutbox()
-	if err := ob.Append(event.Event{ID: "evt-1", Subject: "post-published.v1", Payload: []byte("evt-1")}); err != nil {
+	if err := ob.Append(core.Event{ID: "evt-1", Subject: "post-published.v1", Payload: []byte("evt-1")}); err != nil {
 		t.Fatal(err)
 	}
 	pub := event.NewPublisher(tr, ob)
@@ -91,8 +92,8 @@ func TestOutboxMarksPublished(t *testing.T) {
 	defer tr.Close()
 
 	ob := event.NewMemoryOutbox()
-	ob.Append(event.Event{ID: "a", Subject: "x.v1", Payload: []byte("a")})
-	ob.Append(event.Event{ID: "b", Subject: "x.v1", Payload: []byte("b")})
+	ob.Append(core.Event{ID: "a", Subject: "x.v1", Payload: []byte("a")})
+	ob.Append(core.Event{ID: "b", Subject: "x.v1", Payload: []byte("b")})
 
 	pub := event.NewPublisher(tr, ob)
 	n, err := pub.PublishPending(10)

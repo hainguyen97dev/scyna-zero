@@ -4,6 +4,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/scyna/impl/core"
 	"github.com/scyna/impl/engine"
 	"github.com/scyna/impl/services/auth/repo"
 	"github.com/scyna/impl/lib/crypto"
@@ -30,7 +31,7 @@ type LoginConfig struct {
 //  4. Sign an RS256 JWT with the current SigningKey.
 //  5. Return {token, expires_in, subject}.
 //
-// Errors are wrapped with engine.NewError / ErrServer so internal details
+// Errors are wrapped with core.NewError / ErrServer so internal details
 // (SQL/connection info) NEVER reach the wire (security review #5).
 func Login(users repo.UserRepository, key *SigningKey, cfg LoginConfig) func(*engine.Context, LoginRequest) (LoginResponse, error) {
 	if cfg.TTL <= 0 {
@@ -38,20 +39,20 @@ func Login(users repo.UserRepository, key *SigningKey, cfg LoginConfig) func(*en
 	}
 	return func(c *engine.Context, req LoginRequest) (LoginResponse, error) {
 		if req.Email == "" || req.Password == "" {
-			return LoginResponse{}, engine.NewError("BadRequest", "email and password are required")
+			return LoginResponse{}, core.NewError("BadRequest", "email and password are required")
 		}
 
 		u, err := users.FindByEmail(c.Context(), req.Email)
 		if err != nil {
 			if errors.Is(err, repo.ErrNotFound) {
 				// Don't leak whether the email exists — same response as bad password.
-				return LoginResponse{}, engine.NewError("InvalidCredentials", "invalid email or password")
+				return LoginResponse{}, core.NewError("InvalidCredentials", "invalid email or password")
 			}
-			return LoginResponse{}, engine.ErrServer.WithCause(err)
+			return LoginResponse{}, core.ErrServer.WithCause(err)
 		}
 
 		if !crypto.VerifyPassword(req.Password, u.PasswordHash) {
-			return LoginResponse{}, engine.NewError("InvalidCredentials", "invalid email or password")
+			return LoginResponse{}, core.NewError("InvalidCredentials", "invalid email or password")
 		}
 
 		now := time.Now()
@@ -64,7 +65,7 @@ func Login(users repo.UserRepository, key *SigningKey, cfg LoginConfig) func(*en
 		}
 		token, err := crypto.SignRS256(key.Private, key.Kid, claims)
 		if err != nil {
-			return LoginResponse{}, engine.ErrServer.WithCause(err)
+			return LoginResponse{}, core.ErrServer.WithCause(err)
 		}
 
 		c.Log.Info("issued token sub=" + u.ID + " scope=" + u.Scope)

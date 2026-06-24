@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/scyna/impl/core"
 	"github.com/scyna/impl/engine"
 	authsvc "github.com/scyna/impl/services/auth"
 	"github.com/scyna/impl/services/auth/storage"
@@ -135,9 +136,9 @@ func TestIntegration_Login_BadCredentials_ReturnsErrorOverWire(t *testing.T) {
 		t.Fatal("want error, got nil")
 	}
 	// The wire format preserves the safe code; engine wraps it.
-	var e *engine.Error
+	var e *core.Error
 	if !errors.As(err, &e) {
-		t.Fatalf("want *engine.Error, got %T %v", err, err)
+		t.Fatalf("want *core.Error, got %T %v", err, err)
 	}
 	if e.Code() != "InvalidCredentials" {
 		t.Errorf("want InvalidCredentials, got %s", e.Code())

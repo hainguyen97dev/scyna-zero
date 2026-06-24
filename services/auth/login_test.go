@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/scyna/impl/core"
 	"github.com/scyna/impl/engine"
 	authsvc "github.com/scyna/impl/services/auth"
 	"github.com/scyna/impl/services/auth/repo"
@@ -138,7 +139,7 @@ func TestLogin_WrongPassword_ReturnsInvalidCredentials(t *testing.T) {
 	if err == nil {
 		t.Fatal("want error, got nil")
 	}
-	var e *engine.Error
+	var e *core.Error
 	if !errors.As(err, &e) || e.Code() != "InvalidCredentials" {
 		t.Fatalf("want InvalidCredentials, got %v", err)
 	}
@@ -153,7 +154,7 @@ func TestLogin_UnknownUser_ReturnsInvalidCredentials_NoLeak(t *testing.T) {
 	if err == nil {
 		t.Fatal("want error, got nil")
 	}
-	var e *engine.Error
+	var e *core.Error
 	if !errors.As(err, &e) || e.Code() != "InvalidCredentials" {
 		t.Fatalf("want InvalidCredentials (no leak), got %v", err)
 	}
@@ -170,7 +171,7 @@ func TestLogin_EmptyFields_ReturnsBadRequest(t *testing.T) {
 		{},
 	} {
 		_, err := h(newTestCtx(t), tc)
-		var e *engine.Error
+		var e *core.Error
 		if !errors.As(err, &e) || e.Code() != "BadRequest" {
 			t.Errorf("tc=%+v want BadRequest, got %v", tc, err)
 		}
